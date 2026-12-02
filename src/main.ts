@@ -1,4 +1,5 @@
 import { type MountAppHandle, mountRoot, wireUpdateUi } from './app';
+import { commands } from './bindings';
 import {
     DEFAULT_PREFS,
     loadPrefs,
@@ -61,6 +62,9 @@ async function showWindowOnceReady(): Promise<void> {
     try {
         const { getCurrentWindow } = await import('@tauri-apps/api/window');
         await getCurrentWindow().show();
+        // `show()` alone doesn't activate the app when launched from a
+        // terminal (`git mergetool`), so also raise + focus it from Rust.
+        await commands.focusMainWindow();
     } catch {
         // Not running in a Tauri webview — nothing to show.
     }

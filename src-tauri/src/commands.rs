@@ -289,6 +289,18 @@ pub fn get_launch_mode(marker: State<crate::LaunchModeMarker>) -> bool {
     marker.is_merge
 }
 
+/// Tauri command: brings the main window to the foreground and gives it
+/// keyboard focus. `git mergetool` runs the bundle binary directly from a
+/// terminal (not via LaunchServices), so a plain `show()` leaves the app
+/// behind the terminal on macOS; `set_focus` also activates the app.
+#[tauri::command]
+#[specta::specta]
+pub fn focus_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.unminimize().map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    window.set_focus().map_err(|e| e.to_string())
+}
+
 /// Tauri command: opens a native folder picker for the empty-state repo
 /// browser. `None` if the user cancels.
 #[tauri::command]

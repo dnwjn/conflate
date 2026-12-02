@@ -32,6 +32,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::compute_three_way_merge_command,
             commands::compute_word_diff_command,
             commands::get_launch_mode,
+            commands::focus_main_window,
             commands::pick_repo_folder,
             commands::scan_repo_for_conflicts,
             commands::load_conflict_from_repo,

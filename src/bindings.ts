@@ -54,6 +54,13 @@ export const commands = {
 	 */
 	getLaunchMode: () => __TAURI_INVOKE<boolean>("get_launch_mode"),
 	/**
+	 *  Tauri command: brings the main window to the foreground and gives it
+	 *  keyboard focus. `git mergetool` runs the bundle binary directly from a
+	 *  terminal (not via LaunchServices), so a plain `show()` leaves the app
+	 *  behind the terminal on macOS; `set_focus` also activates the app.
+	 */
+	focusMainWindow: () => __TAURI_INVOKE<null>("focus_main_window"),
+	/**
 	 *  Tauri command: opens a native folder picker for the empty-state repo
 	 *  browser. `None` if the user cancels.
 	 */
