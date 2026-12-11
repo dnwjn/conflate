@@ -413,3 +413,42 @@ test('hunkContentMatchesSource', () => {
         ),
     ).toBe(false);
 });
+
+test('markIgnored resolves a conflict and flags it ignored', () => {
+    const doc = Text.of(['line1', 'line2']);
+    const model = new ConflictModel(
+        [makeHunk({ start_line: 0, end_line: 1, kind: 'Conflict' })],
+        doc,
+    );
+    expect(model.isIgnored(0)).toBe(false);
+    expect(model.unresolvedCount()).toBe(1);
+    model.markIgnored(0);
+    expect(model.isIgnored(0)).toBe(true);
+    expect(model.isResolved(0)).toBe(true);
+    expect(model.unresolvedCount()).toBe(0);
+});
+
+test('markResolved clears a previous ignore', () => {
+    const doc = Text.of(['line1', 'line2']);
+    const model = new ConflictModel(
+        [makeHunk({ start_line: 0, end_line: 1, kind: 'Conflict' })],
+        doc,
+    );
+    model.markIgnored(0);
+    model.markResolved(0);
+    expect(model.isIgnored(0)).toBe(false);
+    expect(model.isResolved(0)).toBe(true);
+});
+
+test('markUnresolved clears a previous ignore', () => {
+    const doc = Text.of(['line1', 'line2']);
+    const model = new ConflictModel(
+        [makeHunk({ start_line: 0, end_line: 1, kind: 'Conflict' })],
+        doc,
+    );
+    model.markIgnored(0);
+    model.markUnresolved(0);
+    expect(model.isIgnored(0)).toBe(false);
+    expect(model.isResolved(0)).toBe(false);
+    expect(model.unresolvedCount()).toBe(1);
+});

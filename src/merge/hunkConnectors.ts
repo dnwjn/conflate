@@ -10,7 +10,7 @@ export interface Span {
 
 export interface ConnectorGeometry {
     index: number;
-    style: 'conflict' | 'auto';
+    style: 'conflict' | 'auto' | 'ignored';
     /**
      * Whether the LOCAL<->RESULT / RESULT<->REMOTE ribbon (respectively)
      * touches a zero-width endpoint (a side/result with nothing there).
@@ -129,7 +129,13 @@ export function computeConnectorGeometry(
         if (hunk.kind === 'Unchanged') continue;
         const resolved = conflictModel.isResolved(i);
         const style: ConnectorGeometry['style'] =
-            hunk.kind === 'Conflict' && !resolved ? 'conflict' : 'auto';
+            hunk.kind !== 'Conflict'
+                ? 'auto'
+                : conflictModel.isIgnored(i)
+                  ? 'ignored'
+                  : resolved
+                    ? 'auto'
+                    : 'conflict';
         const local = sideSpan(
             localView,
             hunk.local_start_line,

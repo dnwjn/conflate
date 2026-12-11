@@ -133,3 +133,31 @@ test('computeConnectorGeometry marks hasGap for a hunk with a zero-width side, n
     resultView.destroy();
     remoteView.destroy();
 });
+
+test('computeConnectorGeometry styles conflicts by state: open, resolved, ignored', () => {
+    const localView = makeView('a\nb\nc\n');
+    const resultView = makeView('a\nb\nc\n');
+    const remoteView = makeView('x\ny\nz\n');
+    const hunks = [0, 1, 2].map((line) =>
+        makeHunk({ start_line: line, end_line: line + 1, kind: 'Conflict' }),
+    );
+    const conflictModel = new ConflictModel(hunks, resultView.state.doc);
+    conflictModel.markResolved(1);
+    conflictModel.markIgnored(2);
+    const geometry = computeConnectorGeometry(
+        hunks,
+        conflictModel,
+        () => true,
+        localView,
+        resultView,
+        remoteView,
+    );
+    expect(geometry.map((g) => g.style)).toEqual([
+        'conflict',
+        'auto',
+        'ignored',
+    ]);
+    localView.destroy();
+    resultView.destroy();
+    remoteView.destroy();
+});

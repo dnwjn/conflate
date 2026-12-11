@@ -353,6 +353,7 @@ export async function mountApp(
         acceptLocal: () => acceptSide('local'),
         acceptRemote: () => acceptSide('remote'),
         acceptBoth: () => acceptBoth(),
+        ignoreHunk: () => toggleIgnore(),
         save: () => void onSave(),
         abort: () => void onAbort(),
         undo: () => view?.undo(),
@@ -397,6 +398,15 @@ export async function mountApp(
         if (!view) return;
         const index = currentHunk();
         if (index >= 0) view.pullBoth(index);
+    }
+
+    /** Ignore (or un-ignore) both sides of the conflict the result cursor is currently inside. */
+    function toggleIgnore() {
+        if (!view) return;
+        const index = currentHunk();
+        if (index < 0) return;
+        if (view.conflictModel.isIgnored(index)) view.unignoreHunk(index);
+        else view.ignoreHunk(index);
     }
 
     function refreshStatus() {

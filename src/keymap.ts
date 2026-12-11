@@ -25,6 +25,8 @@ export interface KeymapActions {
     acceptRemote(): void;
     /** ⌥⌘↓ — accept both sides for the currently-focused conflict. */
     acceptBoth(): void;
+    /** ⌥⌘⌫ — ignore both sides of the currently-focused conflict (keep the result as-is); toggles. */
+    ignoreHunk(): void;
     /** ⌘S — save & finish. */
     save(): void;
     /** ⌘W — abort (goes through the existing confirm-on-abort dialog). */
@@ -66,6 +68,11 @@ export const KEYMAP_BINDINGS: readonly KeymapBinding[] = [
         description: 'Accept both (local, then remote)',
         action: 'acceptBoth',
     },
+    {
+        combo: '⌥⌘⌫',
+        description: 'Ignore both sides (keep result as-is)',
+        action: 'ignoreHunk',
+    },
     { combo: '⌘Z', description: 'Undo', action: 'undo' },
     { combo: '⇧⌘Z', description: 'Redo', action: 'redo' },
     { combo: '⌘S', description: 'Save & finish', action: 'save' },
@@ -99,6 +106,8 @@ export function matchBinding(event: KeyboardEvent): KeymapActionName | null {
                 return 'acceptRemote';
             case 'ArrowDown':
                 return 'acceptBoth';
+            case 'Backspace':
+                return 'ignoreHunk';
             case 'KeyH':
                 return 'toggleWordDiff';
             case 'KeyT':

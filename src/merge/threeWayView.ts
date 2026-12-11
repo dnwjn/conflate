@@ -143,6 +143,15 @@ export interface ThreeWayView {
      */
     resolveSimpleConflicts(): number;
     /**
+     * Marks a `Conflict` hunk resolved AS-IS: the result text is left
+     * exactly as it is (typically hand-merged) and neither side is
+     * accepted. Undoable. Returns false for a non-conflict hunk or one that
+     * is already ignored.
+     */
+    ignoreHunk(hunkIndex: number): boolean;
+    /** Reverts `ignoreHunk`, making the conflict unresolved again. Returns false if it wasn't ignored. */
+    unignoreHunk(hunkIndex: number): boolean;
+    /**
      * Index of the hunk the result cursor at offset `pos` is on (hunks tile
      * the document). A zero-width conflict at `pos` wins over the hunk that
      * starts at the same offset after it — see `hunkNav.hunkIndexAt`.
@@ -173,6 +182,8 @@ export interface ThreeWayView {
 interface HunkSnapshot {
     range: { from: number; to: number };
     resolved: boolean;
+    /** Resolved as-is via `ignoreHunk` (implies `resolved`). */
+    ignored: boolean;
     coversLines: boolean;
 }
 
@@ -215,6 +226,7 @@ const invertHunkState = invertedEffects.of((tr) =>
                 prev: {
                     range: v.range,
                     resolved: v.resolved,
+                    ignored: v.ignored,
                     coversLines: v.coversLines,
                 },
             });
@@ -247,7 +259,10 @@ class HunkControlsWidget extends WidgetType {
         readonly canPullLocal: boolean,
         readonly canPullRemote: boolean,
         readonly pill: string | null,
+        /** `null`: no ignore control; otherwise whether the hunk is currently ignored. */
+        readonly ignored: boolean | null,
         readonly onPull: (index: number, side: Side) => void,
+        readonly onToggleIgnore: (index: number) => void,
     ) {
         super();
     }
@@ -257,7 +272,8 @@ class HunkControlsWidget extends WidgetType {
             other.index === this.index &&
             other.canPullLocal === this.canPullLocal &&
             other.canPullRemote === this.canPullRemote &&
-            other.pill === this.pill
+            other.pill === this.pill &&
+            other.ignored === this.ignored
         );
     }
 
@@ -274,7 +290,7 @@ class HunkControlsWidget extends WidgetType {
         // they lay out side-by-side with a real CSS gap instead of two fixed
         // offsets that assume a fixed pill width — "auto-merged" is wider
         // than "resolved" and would otherwise crowd/overlap the arrow.
-        if (this.pill || this.canPullRemote) {
+        if (this.pill || this.canPullRemote || this.ignored !== null) {
             const group = document.createElement('span');
             group.className = 'cm-hunk-right-group';
             if (this.pill) {
@@ -283,6 +299,18 @@ class HunkControlsWidget extends WidgetType {
                 pill.textContent = this.pill;
                 group.appendChild(pill);
             }
+            if (this.ignored !== null)
+                group.appendChild(
+                    this.ignored
+                        ? this.ignoreButton(
+                              '↺',
+                              'Un-ignore this conflict (⌥⌘⌫)',
+                          )
+                        : this.ignoreButton(
+                              '✕',
+                              'Ignore both sides: keep the result as-is (⌥⌘⌫)',
+                          ),
+                );
             if (this.canPullRemote)
                 group.appendChild(
                     this.button('remote', '→', 'Accept remote for this hunk'),
@@ -304,6 +332,21 @@ class HunkControlsWidget extends WidgetType {
         button.addEventListener('click', (event) => {
             event.preventDefault();
             this.onPull(this.index, side);
+        });
+        return button;
+    }
+
+    private ignoreButton(glyph: string, title: string): HTMLElement {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `cm-ignore-hunk${this.ignored ? ' is-ignored' : ''}`;
+        button.textContent = glyph;
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.addEventListener('mousedown', (event) => event.preventDefault());
+        button.addEventListener('click', (event) => {
+            event.preventDefault();
+            this.onToggleIgnore(this.index);
         });
         return button;
     }
@@ -505,6 +548,7 @@ export function createThreeWayView(
             const range = conflictModel.rangeFor(i);
             if (range.from > doc.length || range.to > doc.length) continue;
             const resolved = conflictModel.isResolved(i);
+            const ignored = conflictModel.isIgnored(i);
             // Content-aware highlighting: a resolved/auto-merged (green)
             // hunk whose live text no longer matches any source it could
             // have come from (local, remote, or both stacked) has been hand-
@@ -512,16 +556,21 @@ export function createThreeWayView(
             // silently keeping the stale "resolved" color. Unresolved
             // conflicts (yellow) are untouched: "needs a decision" stays
             // true regardless of what the user has typed in the meantime.
+            // An ignored conflict was declared final as-is, so diverging
+            // from both sides is the expected state, not an "edit".
             const edited =
+                !ignored &&
                 (hunk.kind !== 'Conflict' || resolved) &&
                 !hunkContentMatchesSource(doc, range, hunk);
             const cls =
                 hunk.kind === 'Conflict'
-                    ? resolved
-                        ? edited
-                            ? 'cm-hunk-edited'
-                            : 'cm-hunk-resolved'
-                        : 'cm-hunk-conflict'
+                    ? ignored
+                        ? 'cm-hunk-ignored'
+                        : resolved
+                          ? edited
+                              ? 'cm-hunk-edited'
+                              : 'cm-hunk-resolved'
+                          : 'cm-hunk-conflict'
                     : edited
                       ? 'cm-hunk-edited'
                       : 'cm-hunk-auto';
@@ -560,24 +609,35 @@ export function createThreeWayView(
             // Arrows reflect the current state: shown only where pulling would
             // change the result — except on an unresolved conflict, where both
             // are always offered, since picking the side the result already
-            // matches is itself the resolution.
+            // matches is itself the resolution. An ignored conflict offers
+            // none: both proposals were explicitly dismissed (un-ignore or
+            // the keyboard accept still bring them back).
             const open = hunk.kind === 'Conflict' && !resolved;
             const canPullLocal =
-                open ||
-                computePullChange(doc, range, hunk.local_text, covering) !==
-                    null;
+                !ignored &&
+                (open ||
+                    computePullChange(doc, range, hunk.local_text, covering) !==
+                        null);
             const canPullRemote =
-                open ||
-                computePullChange(doc, range, hunk.remote_text, covering) !==
-                    null;
-            const pill = edited
-                ? 'edited'
-                : conflictModel.wasAutoMerged(i)
-                  ? 'auto-merged'
-                  : hunk.kind === 'Conflict' && resolved
-                    ? 'resolved'
-                    : null;
-            if (canPullLocal || canPullRemote || pill) {
+                !ignored &&
+                (open ||
+                    computePullChange(
+                        doc,
+                        range,
+                        hunk.remote_text,
+                        covering,
+                    ) !== null);
+            const pill = ignored
+                ? 'ignored'
+                : edited
+                  ? 'edited'
+                  : conflictModel.wasAutoMerged(i)
+                    ? 'auto-merged'
+                    : hunk.kind === 'Conflict' && resolved
+                      ? 'resolved'
+                      : null;
+            const ignoreState = hunk.kind === 'Conflict' ? ignored : null;
+            if (canPullLocal || canPullRemote || pill || ignoreState !== null) {
                 decos.push(
                     Decoration.widget({
                         widget: new HunkControlsWidget(
@@ -585,8 +645,14 @@ export function createThreeWayView(
                             canPullLocal,
                             canPullRemote,
                             pill,
+                            ignoreState,
                             (index, side) => {
                                 acceptSide(index, side);
+                            },
+                            (index) => {
+                                if (conflictModel.isIgnored(index))
+                                    unignoreHunk(index);
+                                else ignoreHunk(index);
                             },
                         ),
                         side: -1,
@@ -674,7 +740,8 @@ export function createThreeWayView(
                     if (!effect.is(hunkStateEffect)) continue;
                     const v = effect.value;
                     conflictModel.setRange(v.index, v.range);
-                    if (v.resolved) conflictModel.markResolved(v.index);
+                    if (v.ignored) conflictModel.markIgnored(v.index);
+                    else if (v.resolved) conflictModel.markResolved(v.index);
                     else conflictModel.markUnresolved(v.index);
                     coversLines[v.index] = v.coversLines;
                     touched = true;
@@ -762,9 +829,11 @@ export function createThreeWayView(
                 const hunk = hunks[i];
                 let cls: string | null;
                 if (hunk.kind === 'Conflict') {
-                    cls = conflictModel.isResolved(i)
-                        ? 'cm-hunk-resolved'
-                        : 'cm-hunk-conflict';
+                    cls = conflictModel.isIgnored(i)
+                        ? 'cm-hunk-ignored'
+                        : conflictModel.isResolved(i)
+                          ? 'cm-hunk-resolved'
+                          : 'cm-hunk-conflict';
                 } else if (
                     (hunk.kind === 'LocalOnly' && side === 'local') ||
                     (hunk.kind === 'RemoteOnly' && side === 'remote') ||
@@ -1156,6 +1225,15 @@ export function createThreeWayView(
     window.addEventListener('resize', onWindowResize);
 
     // --- Public API -----------------------------------------------------------
+    function snapshot(hunkIndex: number): HunkSnapshot {
+        return {
+            range: conflictModel.rangeFor(hunkIndex),
+            resolved: conflictModel.isResolved(hunkIndex),
+            ignored: conflictModel.isIgnored(hunkIndex),
+            coversLines: coversLines[hunkIndex],
+        };
+    }
+
     function pullText(
         hunkIndex: number,
         text: string,
@@ -1171,16 +1249,13 @@ export function createThreeWayView(
             text,
             covering,
         );
-        const prev: HunkSnapshot = {
-            range,
-            resolved: conflictModel.isResolved(hunkIndex),
-            coversLines: coversLines[hunkIndex],
-        };
+        const prev = snapshot(hunkIndex);
         const next: HunkStateChange = pull
             ? {
                   index: hunkIndex,
                   range: pull.range,
                   resolved: true,
+                  ignored: false,
                   coversLines: pull.coversLines,
                   prev,
               }
@@ -1188,10 +1263,11 @@ export function createThreeWayView(
                   index: hunkIndex,
                   range,
                   resolved: true,
+                  ignored: false,
                   coversLines: coversLines[hunkIndex],
                   prev,
               };
-        if (!pull && prev.resolved) return false;
+        if (!pull && prev.resolved && !prev.ignored) return false;
         resultView.dispatch({
             changes: pull ? pull.change : undefined,
             effects: hunkStateEffect.of(next),
@@ -1227,7 +1303,13 @@ export function createThreeWayView(
         // an untouched Conflict starts seeded with local's text ("ours
         // first"), so checking content alone would wrongly treat accepting
         // remote on a still-open conflict as "local was already accepted".
-        if (hunk.kind !== 'Conflict' || !conflictModel.isResolved(hunkIndex))
+        // An ignored conflict holds hand-merged text, not an accepted side,
+        // so it never stacks either.
+        if (
+            hunk.kind !== 'Conflict' ||
+            !conflictModel.isResolved(hunkIndex) ||
+            conflictModel.isIgnored(hunkIndex)
+        )
             return pullHunk(hunkIndex, side);
         const otherSide: Side = side === 'local' ? 'remote' : 'local';
         const range = conflictModel.rangeFor(hunkIndex);
@@ -1316,20 +1398,16 @@ export function createThreeWayView(
         const fullText = (
             side === 'local' ? localView : remoteView
         ).state.doc.toString();
-        const effects = hunks.map((_, index) => {
-            const prev: HunkSnapshot = {
-                range: conflictModel.rangeFor(index),
-                resolved: conflictModel.isResolved(index),
-                coversLines: coversLines[index],
-            };
-            return hunkStateEffect.of({
+        const effects = hunks.map((_, index) =>
+            hunkStateEffect.of({
                 index,
                 range: { from: 0, to: 0 },
                 resolved: true,
+                ignored: false,
                 coversLines: false,
-                prev,
-            });
-        });
+                prev: snapshot(index),
+            }),
+        );
         resultView.dispatch({
             changes: {
                 from: 0,
@@ -1339,6 +1417,38 @@ export function createThreeWayView(
             effects,
             userEvent: `input.acceptWhole.${side}`,
         });
+    }
+
+    /**
+     * Sets a conflict's ignored flag without touching the document: the
+     * transaction carries only a `hunkStateEffect`, so undo/redo restore the
+     * previous resolution exactly like they do for a pull.
+     */
+    function setIgnored(hunkIndex: number, ignored: boolean): boolean {
+        if (destroyed || hunkIndex < 0 || hunkIndex >= hunks.length)
+            return false;
+        if (hunks[hunkIndex].kind !== 'Conflict') return false;
+        if (conflictModel.isIgnored(hunkIndex) === ignored) return false;
+        const prev = snapshot(hunkIndex);
+        resultView.dispatch({
+            effects: hunkStateEffect.of({
+                ...prev,
+                index: hunkIndex,
+                resolved: ignored,
+                ignored,
+                prev,
+            }),
+            userEvent: ignored ? 'input.ignore' : 'input.unignore',
+        });
+        return true;
+    }
+
+    function ignoreHunk(hunkIndex: number): boolean {
+        return setIgnored(hunkIndex, true);
+    }
+
+    function unignoreHunk(hunkIndex: number): boolean {
+        return setIgnored(hunkIndex, false);
     }
 
     function focusHunk(hunkIndex: number) {
@@ -1392,6 +1502,8 @@ export function createThreeWayView(
         pullBoth,
         acceptWholeSide,
         resolveSimpleConflicts,
+        ignoreHunk,
+        unignoreHunk,
         hunkIndexAt: (pos) => hunkIndexForCursor(conflictModel, hunks, pos),
         focusHunk,
         setWordDiffEnabled(enabled: boolean) {

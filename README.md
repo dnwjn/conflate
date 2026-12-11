@@ -15,7 +15,8 @@ auto-merge of everything that doesn't truly conflict.
 - **3-way view** — local, result and remote side by side, with connectors
   showing where each change lands.
 - **Click or arrow your way through** — accept local, remote or both per hunk,
-  jump between conflicts with the keyboard.
+  or ignore both and keep your own hand-merged result; jump between conflicts
+  with the keyboard.
 - **Auto-merge that stays out of your way** — one-sided and identical changes
   are applied for you; only genuinely overlapping edits are left to resolve.
 - **Word-level diffs** — see exactly what changed inside a line.
@@ -150,6 +151,7 @@ help overlay):
 | Accept local | `⌥⌘←` |
 | Accept remote | `⌥⌘→` |
 | Accept both (local, then remote) | `⌥⌘↓` |
+| Ignore both sides (keep result as-is) | `⌥⌘⌫` |
 | Save & finish | `⌘S` |
 | Abort merge | `⌘W` |
 | Toggle word-diff highlighting | `⌥⌘H` |

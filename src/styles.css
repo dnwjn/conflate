@@ -473,6 +473,12 @@ button:focus-visible {
 	stroke: var(--auto-border);
 }
 
+.tw-connector-ignored {
+	fill: none;
+	stroke: var(--muted);
+	stroke-dasharray: 2 2;
+}
+
 .tw-pane-local,
 .tw-pane-remote {
 	flex: 0 1 400px;
@@ -718,6 +724,13 @@ button:focus-visible {
 	--hunk-border: var(--edited-border);
 }
 
+/* A conflict the user ignored (resolved as-is, neither side accepted):
+   quiet like a resolved hunk, but neutral grey instead of green, since
+   neither side's change actually made it into the result. */
+.tw-root .cm-hunk-ignored {
+	--hunk-border: var(--muted);
+}
+
 .tw-root .cm-line.cm-hunk-conflict {
 	background: var(--conflict-line-bg);
 }
@@ -766,10 +779,13 @@ button:focus-visible {
    others. */
 .tw-pane-result .cm-line.cm-hunk-first.cm-hunk-auto,
 .tw-pane-result .cm-line.cm-hunk-first.cm-hunk-resolved,
+.tw-pane-result .cm-line.cm-hunk-first.cm-hunk-ignored,
 .tw-pane-local .cm-line.cm-hunk-first.cm-hunk-auto,
 .tw-pane-local .cm-line.cm-hunk-first.cm-hunk-resolved,
+.tw-pane-local .cm-line.cm-hunk-first.cm-hunk-ignored,
 .tw-pane-remote .cm-line.cm-hunk-first.cm-hunk-auto,
-.tw-pane-remote .cm-line.cm-hunk-first.cm-hunk-resolved {
+.tw-pane-remote .cm-line.cm-hunk-first.cm-hunk-resolved,
+.tw-pane-remote .cm-line.cm-hunk-first.cm-hunk-ignored {
 	--hunk-top-dot: repeating-linear-gradient(
 		to right,
 		var(--hunk-border) 0,
@@ -782,10 +798,13 @@ button:focus-visible {
 
 .tw-pane-result .cm-line.cm-hunk-last.cm-hunk-auto,
 .tw-pane-result .cm-line.cm-hunk-last.cm-hunk-resolved,
+.tw-pane-result .cm-line.cm-hunk-last.cm-hunk-ignored,
 .tw-pane-local .cm-line.cm-hunk-last.cm-hunk-auto,
 .tw-pane-local .cm-line.cm-hunk-last.cm-hunk-resolved,
+.tw-pane-local .cm-line.cm-hunk-last.cm-hunk-ignored,
 .tw-pane-remote .cm-line.cm-hunk-last.cm-hunk-auto,
-.tw-pane-remote .cm-line.cm-hunk-last.cm-hunk-resolved {
+.tw-pane-remote .cm-line.cm-hunk-last.cm-hunk-resolved,
+.tw-pane-remote .cm-line.cm-hunk-last.cm-hunk-ignored {
 	--hunk-bottom-dot: repeating-linear-gradient(
 		to right,
 		var(--hunk-border) 0,
@@ -798,16 +817,22 @@ button:focus-visible {
 
 .tw-pane-result .cm-line.cm-hunk-first.cm-hunk-auto,
 .tw-pane-result .cm-line.cm-hunk-first.cm-hunk-resolved,
+.tw-pane-result .cm-line.cm-hunk-first.cm-hunk-ignored,
 .tw-pane-local .cm-line.cm-hunk-first.cm-hunk-auto,
 .tw-pane-local .cm-line.cm-hunk-first.cm-hunk-resolved,
+.tw-pane-local .cm-line.cm-hunk-first.cm-hunk-ignored,
 .tw-pane-remote .cm-line.cm-hunk-first.cm-hunk-auto,
 .tw-pane-remote .cm-line.cm-hunk-first.cm-hunk-resolved,
+.tw-pane-remote .cm-line.cm-hunk-first.cm-hunk-ignored,
 .tw-pane-result .cm-line.cm-hunk-last.cm-hunk-auto,
 .tw-pane-result .cm-line.cm-hunk-last.cm-hunk-resolved,
+.tw-pane-result .cm-line.cm-hunk-last.cm-hunk-ignored,
 .tw-pane-local .cm-line.cm-hunk-last.cm-hunk-auto,
 .tw-pane-local .cm-line.cm-hunk-last.cm-hunk-resolved,
+.tw-pane-local .cm-line.cm-hunk-last.cm-hunk-ignored,
 .tw-pane-remote .cm-line.cm-hunk-last.cm-hunk-auto,
-.tw-pane-remote .cm-line.cm-hunk-last.cm-hunk-resolved {
+.tw-pane-remote .cm-line.cm-hunk-last.cm-hunk-resolved,
+.tw-pane-remote .cm-line.cm-hunk-last.cm-hunk-ignored {
 	background-image:
 		var(--hunk-top-dot, none),
 		var(--hunk-bottom-dot, none);
@@ -891,10 +916,13 @@ button:focus-visible {
 
 .tw-pane-result .cm-line.cm-hunk-gap.cm-hunk-auto,
 .tw-pane-result .cm-line.cm-hunk-gap.cm-hunk-resolved,
+.tw-pane-result .cm-line.cm-hunk-gap.cm-hunk-ignored,
 .tw-pane-local .cm-line.cm-hunk-gap.cm-hunk-auto,
 .tw-pane-local .cm-line.cm-hunk-gap.cm-hunk-resolved,
+.tw-pane-local .cm-line.cm-hunk-gap.cm-hunk-ignored,
 .tw-pane-remote .cm-line.cm-hunk-gap.cm-hunk-auto,
-.tw-pane-remote .cm-line.cm-hunk-gap.cm-hunk-resolved {
+.tw-pane-remote .cm-line.cm-hunk-gap.cm-hunk-resolved,
+.tw-pane-remote .cm-line.cm-hunk-gap.cm-hunk-ignored {
 	--hunk-gap-shadow: none;
 	--hunk-gap-dot: repeating-linear-gradient(
 		to right,
@@ -1112,6 +1140,35 @@ button:focus-visible {
 .cm-hunk-pill-edited {
 	border-color: var(--edited-border);
 	color: var(--edited-ink);
+}
+
+.cm-hunk-pill-ignored {
+	border-color: var(--muted);
+	color: var(--muted);
+}
+
+/* Ignore (✕) / un-ignore (↺) toggle, shaped like the pull arrows. */
+.cm-ignore-hunk {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	padding: 0;
+	border-radius: 50%;
+	border: 1px solid var(--muted);
+	font-size: 10px;
+	line-height: 14px;
+	text-align: center;
+	color: var(--muted);
+	background: var(--bg);
+	pointer-events: auto;
+	cursor: pointer;
+	transition: transform 0.1s;
+}
+
+.cm-ignore-hunk:hover {
+	transform: scale(1.15);
+	color: var(--text);
+	border-color: var(--text);
 }
 
 /* -- Syntax tokens (classHighlighter) -- */
