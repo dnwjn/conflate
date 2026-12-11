@@ -114,6 +114,13 @@ export class ConflictModel {
      * after the user pulls/undoes a side for the same hunk.
      */
     private autoMerged: boolean[];
+    /**
+     * Whether each (resolved) conflict was "ignored": the user declared its
+     * current result text final without accepting either side — e.g. after
+     * hand-copying the wanted bits in. Always implies `resolved`; any other
+     * resolution change (pull, undo to unresolved) clears it.
+     */
+    private ignored: boolean[];
 
     constructor(hunks: Hunk[], doc: Text) {
         this.ranges = hunks.map((hunk) =>
@@ -121,6 +128,7 @@ export class ConflictModel {
         );
         this.autoMerged = hunks.map(isAutoMergeable);
         this.resolved = [...this.autoMerged];
+        this.ignored = hunks.map(() => false);
     }
 
     rangeFor(hunkIndex: number): { from: number; to: number } {
@@ -146,11 +154,23 @@ export class ConflictModel {
 
     markResolved(hunkIndex: number): void {
         this.resolved[hunkIndex] = true;
+        this.ignored[hunkIndex] = false;
     }
 
-    /** Reverts `markResolved` (used when the user undoes a pull). */
+    /** Reverts `markResolved`/`markIgnored` (used when the user undoes a pull or ignore). */
     markUnresolved(hunkIndex: number): void {
         this.resolved[hunkIndex] = false;
+        this.ignored[hunkIndex] = false;
+    }
+
+    /** Resolves the hunk as-is, without either side's text (see `ignored`). */
+    markIgnored(hunkIndex: number): void {
+        this.resolved[hunkIndex] = true;
+        this.ignored[hunkIndex] = true;
+    }
+
+    isIgnored(hunkIndex: number): boolean {
+        return this.ignored[hunkIndex];
     }
 
     isResolved(hunkIndex: number): boolean {

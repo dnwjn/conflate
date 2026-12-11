@@ -43,6 +43,10 @@ test('every binding in the help table is recognized by matchBinding and vice ver
             matchBinding(
                 keyEvent({ code: 'ArrowDown', metaKey: true, altKey: true }),
             ) === 'acceptBoth',
+        ignoreHunk:
+            matchBinding(
+                keyEvent({ code: 'Backspace', metaKey: true, altKey: true }),
+            ) === 'ignoreHunk',
         undo:
             matchBinding(keyEvent({ code: 'KeyZ', metaKey: true })) === 'undo',
         redo:
@@ -83,6 +87,16 @@ test('ctrl is accepted as an alternative to cmd (non-macOS)', () => {
     );
 });
 
+test('⌘⌫ and ⌥⌫ stay editor deletions; only ⌥⌘⌫ ignores', () => {
+    expect(
+        matchBinding(keyEvent({ code: 'Backspace', metaKey: true })),
+    ).toBeNull();
+    expect(
+        matchBinding(keyEvent({ code: 'Backspace', altKey: true })),
+    ).toBeNull();
+    expect(matchBinding(keyEvent({ code: 'Backspace' }))).toBeNull();
+});
+
 test('plain arrow keys without the chord do nothing', () => {
     expect(matchBinding(keyEvent({ code: 'ArrowLeft' }))).toBeNull();
     expect(
@@ -103,6 +117,7 @@ test('installKeymap dispatches the matched action and prevents default', () => {
         acceptLocal: vi.fn(),
         acceptRemote: vi.fn(),
         acceptBoth: vi.fn(),
+        ignoreHunk: vi.fn(),
         save: vi.fn(),
         abort: vi.fn(),
         toggleWordDiff: vi.fn(),

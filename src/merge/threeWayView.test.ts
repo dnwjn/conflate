@@ -806,3 +806,99 @@ test('pasted/dropped CRLF text is normalized to LF (\\r\\n is no longer a CM6 li
     // CRLF becomes a real line break; a lone "\r" is still content.
     expect(filtered).toBe('x\ny\nlone\rcr');
 });
+
+test('ignoreHunk resolves a conflict as-is: text untouched, "ignored" pill, no arrows', () => {
+    const { view, container } = setup();
+    const resultDom = container.querySelector('.tw-pane-result')!;
+    // Hand-copy something into the open conflict, then ignore both sides.
+    const range = view.conflictModel.rangeFor(1);
+    view.resultView.dispatch({
+        changes: { from: range.from, to: range.to, insert: 'hand merged' },
+    });
+    const before = view.resultView.state.doc.toString();
+
+    expect(view.ignoreHunk(1)).toBe(true);
+
+    expect(view.resultView.state.doc.toString()).toBe(before);
+    expect(view.conflictModel.isResolved(1)).toBe(true);
+    expect(view.conflictModel.isIgnored(1)).toBe(true);
+    expect(view.conflictModel.unresolvedCount()).toBe(0);
+    expect(
+        resultDom.querySelectorAll('.cm-hunk-ignored').length,
+    ).toBeGreaterThan(0);
+    expect(resultDom.querySelectorAll('.cm-hunk-edited')).toHaveLength(0);
+    expect(resultDom.querySelectorAll('.cm-hunk-pill-ignored')).toHaveLength(1);
+    // Only the LocalOnly hunk's "accept remote" arrow is left.
+    expect(resultDom.querySelectorAll('.cm-pull-local')).toHaveLength(0);
+    expect(resultDom.querySelectorAll('.cm-pull-remote')).toHaveLength(1);
+});
+
+test('ignored conflicts are marked in both side panes too', () => {
+    const { view, container } = setup();
+    view.ignoreHunk(1);
+    view.flushPendingDiff();
+    for (const pane of ['.tw-pane-local', '.tw-pane-remote']) {
+        const dom = container.querySelector(pane)!;
+        expect(dom.querySelectorAll('.cm-hunk-ignored').length).toBe(1);
+        expect(dom.querySelectorAll('.cm-hunk-conflict')).toHaveLength(0);
+    }
+});
+
+test('the ignore button toggles: ✕ ignores, ↺ un-ignores', () => {
+    const { view, container } = setup();
+    const resultDom = container.querySelector('.tw-pane-result')!;
+    // Only the conflict gets an ignore button, not the auto-merged hunk.
+    expect(resultDom.querySelectorAll('.cm-ignore-hunk')).toHaveLength(1);
+    (resultDom.querySelector('.cm-ignore-hunk') as HTMLElement).click();
+    expect(view.conflictModel.isIgnored(1)).toBe(true);
+    (resultDom.querySelector('.cm-ignore-hunk') as HTMLElement).click();
+    expect(view.conflictModel.isIgnored(1)).toBe(false);
+    expect(view.conflictModel.isResolved(1)).toBe(false);
+});
+
+test('ignoreHunk is undoable and redoable', () => {
+    const { view } = setup();
+    view.ignoreHunk(1);
+    expect(view.undo()).toBe(true);
+    expect(view.conflictModel.isResolved(1)).toBe(false);
+    expect(view.conflictModel.isIgnored(1)).toBe(false);
+    expect(view.redo()).toBe(true);
+    expect(view.conflictModel.isIgnored(1)).toBe(true);
+});
+
+test('undoing a pull made after an ignore restores the ignore', () => {
+    const { view } = setup();
+    view.ignoreHunk(1);
+    view.pullHunk(1, 'remote');
+    expect(view.conflictModel.isIgnored(1)).toBe(false);
+    view.undo();
+    expect(view.conflictModel.isIgnored(1)).toBe(true);
+});
+
+test('ignoreHunk only applies to conflicts, and not twice', () => {
+    const { view } = setup();
+    expect(view.ignoreHunk(3)).toBe(false);
+    expect(view.ignoreHunk(-1)).toBe(false);
+    expect(view.ignoreHunk(1)).toBe(true);
+    expect(view.ignoreHunk(1)).toBe(false);
+    expect(view.unignoreHunk(3)).toBe(false);
+});
+
+test('accepting a side on an ignored conflict replaces (never stacks) and clears the ignore', () => {
+    const { view } = setup();
+    view.ignoreHunk(1);
+    expect(view.acceptSide(1, 'remote')).toBe(true);
+    expect(view.resultView.state.doc.toString()).toBe(
+        'one\nremote two\nthree\nfour local\n',
+    );
+    expect(view.conflictModel.isIgnored(1)).toBe(false);
+    expect(view.conflictModel.isResolved(1)).toBe(true);
+});
+
+test('accepting a whole side clears every ignore', () => {
+    const { view } = setup();
+    view.ignoreHunk(1);
+    view.acceptWholeSide('remote');
+    expect(view.conflictModel.isIgnored(1)).toBe(false);
+    expect(view.conflictModel.isResolved(1)).toBe(true);
+});
